@@ -95,7 +95,10 @@ export default class Pinnable extends Service implements ItemResultsEnhancerServ
 
   private createPinnedItem(id: string, result: HTMLElement): ItemResultsPinnedItem | null {
     const detailsElement = result.querySelector('.middle') as HTMLElement;
-    const renderedItemElement = result.querySelector('.itemRendered') as HTMLElement;
+    // pathofexile.com migrated its results to Vue: the rendered item now lives
+    // in `.item-popup` (the old markup used `.itemRendered`)
+    const renderedItemElement = (result.querySelector('.item-popup') ||
+      result.querySelector('.itemRendered')) as HTMLElement;
     const pricingElement = result.querySelector('.details .price') as HTMLElement;
 
     if (!detailsElement || !renderedItemElement || !pricingElement) return null;

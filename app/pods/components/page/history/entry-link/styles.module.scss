@@ -25,6 +25,12 @@
 }
 
 .slug {
+  flex: 1;
+  // trade slugs are long: keep them on a single truncated line
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 10px;
   color: rgba($white, 0.6);
 }

@@ -59,7 +59,20 @@ export default class SearchPanel extends Service {
     const input: HTMLInputElement | null = window.document.querySelector(selector);
     if (!input) return null;
 
-    const value = input.value;
+    return this._normalizeValue(input.value || this._selectedLabel(input), nullValue);
+  }
+
+  // The Vue trade panel keeps the multiselect input empty and renders the
+  // selected option as a label instead
+  _selectedLabel(input: HTMLInputElement): string | null {
+    const label = input.closest('.multiselect')?.querySelector('.multiselect__single');
+    if (!label) return null;
+
+    return label.textContent;
+  }
+
+  _normalizeValue(rawValue: string | null, nullValue?: string): string | null {
+    const value = (rawValue || '').trim();
     if (!value) return null;
     if (nullValue && nullValue === value) return null;
 

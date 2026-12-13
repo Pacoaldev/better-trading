@@ -7,6 +7,8 @@ import {beforeEach, afterEach, describe, it} from 'mocha';
 import AnonItem from 'better-trading/tests/html-samples/search-panel/anon-ele-res-max-life';
 import UniqueItem from 'better-trading/tests/html-samples/search-panel/belly-of-the-beast-6l-no-corrupt';
 import RareJewel from 'better-trading/tests/html-samples/search-panel/rare-jewel';
+import VueTrade2Named from 'better-trading/tests/html-samples/search-panel/vue-trade2-named';
+import VueTrade2RareJewel from 'better-trading/tests/html-samples/search-panel/vue-trade2-rare-jewel';
 
 // Types
 import SearchPanel from 'better-trading/services/search-panel';
@@ -46,6 +48,20 @@ describe('Unit | Services | Search panel', () => {
       sampleContainer.insertAdjacentHTML('afterbegin', AnonItem);
 
       expect(service.recommendTitle()).to.equal('');
+    });
+
+    // pathofexile.com migrated the trade panel to Vue: the multiselect input
+    // keeps an empty value and the selected option lives in `.multiselect__single`
+    it('should return the name of a named search on the Vue trade panel', () => {
+      sampleContainer.insertAdjacentHTML('afterbegin', VueTrade2Named);
+
+      expect(service.recommendTitle()).to.equal('Belly of the Beast Full Wyrmscale');
+    });
+
+    it('should fallback on the item type/rarity on the Vue trade panel', () => {
+      sampleContainer.insertAdjacentHTML('afterbegin', VueTrade2RareJewel);
+
+      expect(service.recommendTitle()).to.equal('Jewel (Rare)');
     });
   });
 });
