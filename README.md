@@ -33,6 +33,20 @@ The command `make package` can be used to generated the store-ready zip files (c
 
 Don't forget to run `make help` to know more about the other commands.
 
+### Packaging on a modern Node.js
+
+`make package-chrome` targets Node.js 10-14. On current Node releases Ember CLI 3.x fails with `util.isRegExp is not a function` (from a CSS minifier dependency) and `ERR_OSSL_EVP_UNSUPPORTED` (the legacy bundler). `scripts/ember-node-compat.js` restores the removed helpers, so the production build runs with:
+
+```bash
+export TARGET_BROWSER=chrome
+node --openssl-legacy-provider ./scripts/ember-node-compat.js build --environment production --output-path ./dist/ember-build
+mkdir -p ./dist/staged/assets
+cp -R ./dist/ember-build/assets/better-trading.js ./dist/ember-build/assets/better-trading.css ./dist/ember-build/assets/vendor.js ./dist/ember-build/assets/vendor.css ./dist/ember-build/assets/images ./dist/staged/assets
+node ./scripts/scaffold-extension.js production
+```
+
+`./dist/staged` is then the unpacked extension. On Windows, zip it with `powershell -NoProfile -Command "Compress-Archive -Path 'dist/staged\*' -DestinationPath 'dist-packages/chrome.zip' -Force"`, since `zip` is not always available in the shell.
+
 **Useful resources**
 
 - [How to install a local extension](https://developer.chrome.com/docs/extensions/get-started)
