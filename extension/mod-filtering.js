@@ -1,5 +1,242 @@
 // Runs in the page MAIN world to access PoE trade's internal Vue app (window.app).
+var btModFilteringPure = (function() {
+  var SEARCH_SEGMENT = '/search/';
+
+  var extractSearchBlob = function(pathname) {
+    if (!pathname || typeof pathname !== 'string') return null;
+
+    var searchIndex = pathname.indexOf(SEARCH_SEGMENT);
+    if (searchIndex === -1) return null;
+
+    var remainder = pathname.slice(searchIndex + SEARCH_SEGMENT.length).replace(/\/+$/, '');
+    if (!remainder) return null;
+
+    var parts = remainder.split('/').filter(Boolean);
+    if (!parts.length) return null;
+
+    // Skip trailing path qualifiers like "live".
+    var hadLiveSuffix = parts[parts.length - 1] === 'live';
+    if (hadLiveSuffix) parts.pop();
+    if (!parts.length) return null;
+
+    // A lone "live" qualifier means there is no blob at all.
+    if (hadLiveSuffix && parts.length === 1) return null;
+
+    return parts[parts.length - 1];
+  };
+
+  var base64UrlDecode = function(input) {
+    var normalized = input.replace(/-/g, '+').replace(/_/g, '/');
+    while (normalized.length % 4 !== 0) normalized += '=';
+    return atob(normalized);
+  };
+
+  var blobBytes = function(blob) {
+    var binary = base64UrlDecode(blob);
+    var bytes = new Uint8Array(binary.length);
+    for (var i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+    return bytes;
+  };
+
+  var isGzipBlob = function(blob) {
+    try {
+      var bytes = blobBytes(blob);
+      return bytes.length > 2 && bytes[0] === 0x1f && bytes[1] === 0x8b;
+    } catch (_error) {
+      return false;
+    }
+  };
+
+  // The real trade-site blob is base64url(gzip(JSON)) — e.g. "H4sIA…".
+  var gunzipSearchState = function(blob) {
+    return new Promise(function(resolve, reject) {
+      if (typeof DecompressionStream !== 'function') {
+        reject(new Error('DecompressionStream unavailable'));
+        return;
+      }
+
+      var stream = new Blob([blobBytes(blob)]).stream().pipeThrough(new DecompressionStream('gzip'));
+      new Response(stream)
+        .text()
+        .then(function(text) {
+          try {
+            var state = JSON.parse(text);
+            resolve(state && typeof state === 'object' ? state : null);
+          } catch (error) {
+            reject(error);
+          }
+        }, reject);
+    });
+  };
+
+  // Legacy fallbacks for old-style URLs: plain base64 JSON, then URI-encoded JSON.
+  var decodeSearchState = function(blob) {
+    if (!blob || typeof blob !== 'string') return null;
+    // Gzip blobs need the async path; return null so the caller falls through.
+    if (isGzipBlob(blob)) return null;
+
+    try {
+      var json = base64UrlDecode(blob);
+      var state = JSON.parse(json);
+      return state && typeof state === 'object' ? state : null;
+    } catch (_error) {
+      try {
+        var uriDecoded = JSON.parse(decodeURIComponent(blob));
+        return uriDecoded && typeof uriDecoded === 'object' ? uriDecoded : null;
+      } catch (_nestedError) {
+        return null;
+      }
+    }
+  };
+
+  // Gunzip first (real site format); on gunzip/parse failure try legacy fallbacks.
+  var decodeSearchStateAsync = function(blob) {
+    if (isGzipBlob(blob)) {
+      return gunzipSearchState(blob).catch(function() {
+        return decodeSearchState(blob);
+      });
+    }
+    return Promise.resolve(decodeSearchState(blob));
+  };
+
+  var base64UrlEncode = function(input) {
+    return btoa(input).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  };
+
+  var encodeSearchState = function(state) {
+    return base64UrlEncode(JSON.stringify(state));
+  };
+
+  // Real trade2/poe2 format: base64url(gzip(JSON)). gzip via CompressionStream.
+  var encodeSearchStateAsync = function(state) {
+    return new Promise(function(resolve, reject) {
+      if (typeof CompressionStream !== 'function') {
+        reject(new Error('CompressionStream unavailable'));
+        return;
+      }
+
+      try {
+        var stream = new Blob([JSON.stringify(state)])
+          .stream()
+          .pipeThrough(new CompressionStream('gzip'));
+        new Response(stream)
+          .arrayBuffer()
+          .then(function(buffer) {
+            var bytes = new Uint8Array(buffer);
+            var binary = '';
+            var chunkSize = 0x8000;
+            for (var i = 0; i < bytes.length; i += chunkSize) {
+              binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
+            }
+            resolve(base64UrlEncode(binary));
+          }, reject);
+      } catch (error) {
+        reject(error);
+      }
+    });
+  };
+
+  var stateHasStatFilter = function(state, statHash) {
+    return (state.stats || []).some(function(group) {
+      return (group.filters || []).some(function(filter) {
+        return filter && filter.id === statHash;
+      });
+    });
+  };
+
+  var applyStatFilterToState = function(state, statHash, action) {
+    if (!state || !statHash) return null;
+
+    var type = action === 'remove' || action === 'exclude' ? 'not' : 'and';
+    if (action === 'remove' || action === 'exclude') {
+      // Removing from "and" filters first so exclusion takes over cleanly.
+      (state.stats || []).forEach(function(group) {
+        if (group.type !== 'and' || !group.filters) return;
+        group.filters = group.filters.filter(function(filter) {
+          return !filter || filter.id !== statHash;
+        });
+      });
+      state.stats = (state.stats || []).filter(function(group) {
+        return (group.filters || []).length > 0;
+      });
+      if (action === 'remove' && stateHasStatFilter(state, statHash)) return null;
+    }
+
+    var group = (state.stats || []).find(function(candidate) {
+      return candidate.type === type;
+    });
+    if (!group) {
+      group = {type: type, filters: [], disabled: false};
+      state.stats = (state.stats || []).concat([group]);
+    }
+    if (!group.filters) group.filters = [];
+
+    if (action === 'remove') {
+      group.filters = group.filters.filter(function(filter) {
+        return !filter || filter.id !== statHash;
+      });
+      state.stats = (state.stats || []).filter(function(candidate) {
+        return (candidate.filters || []).length > 0;
+      });
+    } else if (!group.filters.some(function(filter) {
+        return filter && filter.id === statHash;
+      })) {
+      group.filters.push({id: statHash, value: {}});
+    }
+
+    return state;
+  };
+
+  var buildSearchUrl = function(pathname, blob) {
+    if (!pathname || !blob) return null;
+    if (typeof blob !== 'string') blob = encodeSearchState(blob);
+
+    var searchIndex = pathname.indexOf(SEARCH_SEGMENT);
+    if (searchIndex === -1) return null;
+
+    var prefix = pathname.slice(0, searchIndex + SEARCH_SEGMENT.length);
+    var remainder = pathname.slice(searchIndex + SEARCH_SEGMENT.length);
+    var parts = remainder.split('/').filter(Boolean);
+    if (!parts.length) return null;
+
+    var suffix = '';
+    if (parts[parts.length - 1] === 'live') {
+      suffix = '/live';
+      parts.pop();
+    }
+    if (!parts.length) return null;
+
+    // Keep league/realm segments, replace only the blob segment.
+    return prefix + parts.slice(0, -1).join('/') + (parts.length > 1 ? '/' : '') + blob + suffix;
+  };
+
+  // Async variant producing the real-site gzip blob format.
+  var buildSearchUrlAsync = function(pathname, state) {
+    return encodeSearchStateAsync(state).then(function(encoded) {
+      return buildSearchUrl(pathname, encoded);
+    });
+  };
+
+  return {
+    extractSearchBlob: extractSearchBlob,
+    decodeSearchState: decodeSearchState,
+    decodeSearchStateAsync: decodeSearchStateAsync,
+    gunzipSearchState: gunzipSearchState,
+    isGzipBlob: isGzipBlob,
+    encodeSearchState: encodeSearchState,
+    encodeSearchStateAsync: encodeSearchStateAsync,
+    applyStatFilterToState: applyStatFilterToState,
+    buildSearchUrl: buildSearchUrl,
+    buildSearchUrlAsync: buildSearchUrlAsync,
+  };
+})();
+
+if (typeof module !== 'undefined' && typeof module.exports !== 'undefined') {
+  module.exports = btModFilteringPure;
+}
+
 (function startBetterTradingModFiltering() {
+  if (typeof document === 'undefined') return;
   if (window.__BT_MOD_FILTERING_STARTED__) return;
 
   document.documentElement.dataset.btModFiltering = 'loading';
@@ -46,6 +283,8 @@
         '.bt-mod-filterable:hover { background: rgba(255, 255, 255, 0.2); }' +
         '.bt-mod-filtered { position: relative; }' +
         '.bt-mod-filtered-overlay { z-index: -1; position: absolute; inset: 0; background: rgba(0, 136, 0, 0.25); }' +
+        '.bt-toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: rgba(20, 20, 20, 0.92); color: #fff; padding: 10px 18px; border-radius: 6px; font-size: 14px; line-height: 1.4; z-index: 99999; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5); pointer-events: none; }' +
+        '.bt-toast.error { background: rgba(93, 2, 2, 0.95); }' +
       '</style>'
     );
     document.head.appendChild(styleEl);
@@ -429,57 +668,140 @@
       });
     };
 
-    var addOrRemoveFilter = function(_event, isAnd, button) {
-      var filterType = isAnd ? 'and' : 'not';
-      var modElement = button.closest(MOD_CONTAINER_SELECTOR);
-      var rowId = modElement && modElement.dataset ? modElement.dataset.rowid : '';
-      var vueElement = findVueResultItem(rowId) || {};
-      var statHash = modElement && modElement.dataset ? modElement.dataset.hash : '';
-      var newFilter = createFilter(statHash);
+    var showToast = function(message, isError) {
+      try {
+        var existing = document.querySelectorAll('.bt-toast');
+        existing.forEach(function(element) {
+          element.remove();
+        });
 
-      if (!newFilter) return;
+        var toast = h('<div class="bt-toast' + (isError ? ' error' : '') + '"></div>');
+        toast.textContent = message;
+        document.body.appendChild(toast);
 
-      var group = findTargetStatGroup(filterType);
-      var applied = false;
+        window.setTimeout(function() {
+          toast.remove();
+        }, 3000);
+      } catch (_error) {
+        // Toast is optional.
+      }
+    };
 
-      if (group && typeof group.selectFilter === 'function') {
-        group.selectFilter(newFilter);
-        applied = true;
+    var toastMessageFor = function(action) {
+      if (action === 'add') return 'Stat added to your search.';
+      if (action === 'exclude') return 'Stat excluded from your search.';
+      if (action === 'remove') return 'Stat filter removed.';
+      return '';
+    };
+
+    var applyViaUrlState = function(statHash, action) {
+      var blob = btModFilteringPure.extractSearchBlob(window.location.pathname);
+      if (!blob) return Promise.resolve(false);
+
+      return btModFilteringPure.decodeSearchStateAsync(blob).then(function(state) {
+        if (!state) return false;
+
+        var nextState = btModFilteringPure.applyStatFilterToState(JSON.parse(JSON.stringify(state)), statHash, action);
+        if (!nextState) return false;
+
+        return btModFilteringPure.buildSearchUrlAsync(window.location.pathname, nextState).then(function(nextUrl) {
+          if (!nextUrl) return false;
+
+          // SPA does not re-read the URL on pushState — full navigation required.
+          window.location.assign(nextUrl);
+          return true;
+        });
+      });
+    };
+
+    var removeViaVue = function(statHash) {
+      var removed = false;
+
+      itemSearchGroupsVueItems().forEach(function(group) {
+        if (!group || !group.filters || typeof group.filters !== 'object') return;
+        if (!group.filters.some(function(filter) {
+            return filter && filter.id === statHash;
+          })) return;
+
+        if (typeof group.removeFilter === 'function') {
+          group.removeFilter(statHash);
+          removed = true;
+        } else {
+          group.filters = group.filters.filter(function(filter) {
+            return !filter || filter.id !== statHash;
+          });
+          removed = true;
+        }
+      });
+
+      return removed;
+    };
+
+    var applyViaVue = function(statHash, action, isAnd, vueElement) {
+      if (action === 'remove') {
+        if (!removeViaVue(statHash)) {
+          showToast('Could not update search filters.', true);
+          return;
+        }
       } else {
-        var store = getVueStore(vueElement);
-        if (store && typeof store.commit === 'function') {
-          store.commit('pushStatGroup', {type: filterType, filters: [newFilter]});
+        var newFilter = createFilter(statHash);
+        var group = findTargetStatGroup(isAnd ? 'and' : 'not');
+        var applied = false;
+
+        if (group && typeof group.selectFilter === 'function') {
+          group.selectFilter(newFilter);
           applied = true;
+        } else {
+          var store = getVueStore(vueElement);
+          if (store && typeof store.commit === 'function') {
+            store.commit('pushStatGroup', {type: isAnd ? 'and' : 'not', filters: [newFilter]});
+            applied = true;
+          }
+        }
+
+        if (!applied) {
+          showToast('Could not update search filters.', true);
+          return;
         }
       }
-
-      if (!applied) return;
 
       if (window.app && typeof window.app.save === 'function') {
         window.app.save(true);
       }
 
       triggerSearch();
+      showToast(toastMessageFor(action));
+    };
 
-      try {
-        var message =
-          'Stat ' + (isAnd ? 'added to' : 'excluded from') + ' your search filters.';
-        var translated =
-          vueElement.translate &&
-          vueElement.translate(
-            'the stat ' + statHash + ' has been ' + (isAnd ? 'added to' : 'removed from') + ' your stat filters.'
-          );
+    var addOrRemoveFilter = function(_event, isAnd, button) {
+      var modElement = button.closest(MOD_CONTAINER_SELECTOR);
+      var rowId = modElement && modElement.dataset ? modElement.dataset.rowid : '';
+      var vueElement = findVueResultItem(rowId) || {};
+      var statHash = modElement && modElement.dataset ? modElement.dataset.hash : '';
 
-        if (typeof translated === 'string' && translated) {
-          message = translated;
-        }
-
-        if (window.app && window.app.$refs && window.app.$refs.toastr) {
-          window.app.$refs.toastr.Add({msg: message, progressbar: false, timeout: 3000});
-        }
-      } catch (_error) {
-        // Toast is optional.
+      if (!statHash) {
+        showToast('Could not update search filters.', true);
+        return;
       }
+
+      var inFilters = itemSearchGroupsVueItems().some(function(group) {
+        return (group.filters || []).some(function(filter) {
+          return filter && filter.id === statHash;
+        });
+      });
+
+      var action = isAnd ? 'add' : inFilters ? 'remove' : 'exclude';
+
+      // Primary: decode the URL state blob and rewrite it. Never navigate on failure.
+      applyViaUrlState(statHash, action).then(function(applied) {
+        if (applied) {
+          showToast(toastMessageFor(action));
+          return;
+        }
+
+        // Secondary: legacy Vue path.
+        applyViaVue(statHash, action, isAnd, vueElement);
+      });
     };
 
     processAllRows();
