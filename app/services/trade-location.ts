@@ -20,6 +20,7 @@ import config from 'better-trading/config/environment';
 
 // Constants
 const BASE_URL = 'https://www.pathofexile.com';
+const NEW_POE2_HOSTNAME_PATTERN = /(^|\.)pathofexile2\.com$/;
 
 export default class TradeLocation extends Service.extend(Evented) {
   @service('trade-location/history')
@@ -81,8 +82,11 @@ export default class TradeLocation extends Service.extend(Evented) {
 
   // in non-PC realms, league should be of form "realm/LeagueName", eg "xbox/Legion"
   getTradeUrl(version: TradeSiteVersion, type: string, slug: string, league: string) {
-    const basePath = version === '2' ? 'trade2' : 'trade';
-    return [BASE_URL, basePath, type, league, slug].join('/');
+    if (version === '2') {
+      if (this.isPoE2Hostname()) return [window.location.origin, 'trade', type, league, slug].join('/');
+      return [BASE_URL, 'trade2', type, league, slug].join('/');
+    }
+    return [BASE_URL, 'trade', type, league, slug].join('/');
   }
 
   compareTradeLocations(locationA: TradeLocationStruct, locationB: TradeLocationStruct) {
@@ -106,7 +110,12 @@ export default class TradeLocation extends Service.extend(Evented) {
     return this.tradeLocationHistory.clearHistoryEntries();
   }
 
+  private isPoE2Hostname(): boolean {
+    return NEW_POE2_HOSTNAME_PATTERN.test(window.location.hostname);
+  }
+
   private parseVersion(tradePathPrefix: string) {
+    if (this.isPoE2Hostname()) return '2';
     return tradePathPrefix === 'trade2' ? '2' : '1';
   }
 

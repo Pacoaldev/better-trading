@@ -209,6 +209,44 @@ describe('Unit | Services | TradeLocation', () => {
     });
   });
 
+  describe('on the new PoE2 host (pathofexile2.com)', () => {
+    beforeEach(() => {
+      window.location.hostname = 'pathofexile2.com';
+      window.location.protocol = 'https:';
+      window.location.port = '';
+    });
+
+    afterEach(() => {
+      window.location.hostname = 'localhost';
+    });
+
+    it('should parse a search URL as version 2', () => {
+      window.location.pathname = '/trade/search/poe2/Standard';
+
+      expect(service.version).to.equal('2');
+      expect(service.type).to.equal('search');
+      expect(service.league).to.equal('poe2/Standard');
+      expect(service.slug).to.be.null;
+      expect(service.isLive).to.be.false;
+    });
+
+    it('should parse a live search URL as version 2', () => {
+      window.location.pathname = '/trade/search/poe2/Standard/foobar/live';
+
+      expect(service.version).to.equal('2');
+      expect(service.type).to.equal('search');
+      expect(service.league).to.equal('poe2/Standard');
+      expect(service.slug).to.equal('foobar');
+      expect(service.isLive).to.be.true;
+    });
+
+    it('should forge getTradeUrl on the new host', () => {
+      expect(service.getTradeUrl('2', 'search', 'foobar', 'poe2/Standard')).to.be.equal(
+        'https://pathofexile2.com/trade/search/poe2/Standard/foobar'
+      );
+    });
+  });
+
   describe('getTradeUrl', () => {
     describe('for PoE 1', () => {
       it('should forge the proper URL', () => {

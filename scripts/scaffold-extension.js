@@ -24,7 +24,7 @@ const manifest = Object.assign(
     manifest_version: 3,
     content_scripts: [
       {
-        matches: ['*://www.pathofexile.com/trade*', '*://pathofexile.com/trade*'],
+        matches: ['*://www.pathofexile.com/trade*', '*://pathofexile.com/trade*', 'https://pathofexile2.com/trade*'],
         js: [assetsPathFor('vendor.js'), assetsPathFor('better-trading.js')],
         css: [assetsPathFor('vendor.css'), assetsPathFor('better-trading.css')],
       },
@@ -33,11 +33,11 @@ const manifest = Object.assign(
       service_worker: 'background.js',
     },
     permissions: ['storage', 'scripting'],
-    host_permissions: ['*://poe.ninja/*', '*://www.pathofexile.com/*', '*://pathofexile.com/*'],
+    host_permissions: ['*://poe.ninja/*', '*://www.pathofexile.com/*', '*://pathofexile.com/*', '*://pathofexile2.com/*'],
     web_accessible_resources: [
       {
         resources: ['mod-filtering.js', assetsPathFor('images/*')],
-        matches: ['*://www.pathofexile.com/*', '*://pathofexile.com/*'],
+        matches: ['*://www.pathofexile.com/*', '*://pathofexile.com/*', '*://pathofexile2.com/*'],
       },
     ],
     icons: {
