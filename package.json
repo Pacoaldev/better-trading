@@ -11,7 +11,7 @@
     "name": "Better PathOfExile Trading - Community Fork",
     "description": "Bookmarks, history, pinned trades, and one-click mod filters for the Path of Exile trade site."
   },
-  "repository": "https://github.com/poe-world/better-trading",
+  "repository": "https://github.com/Fralopala2/better-trading",
   "engine-strict": true,
   "engines": {
     "node": "~12.22",
