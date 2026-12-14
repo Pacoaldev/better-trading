@@ -94,22 +94,33 @@ export default class Pinnable extends Service implements ItemResultsEnhancerServ
   }
 
   private createPinnedItem(id: string, result: HTMLElement): ItemResultsPinnedItem | null {
-    const detailsElement = result.querySelector('.middle') as HTMLElement;
-    // pathofexile.com migrated its results to Vue: the rendered item now lives
-    // in `.item-popup` (the old markup used `.itemRendered`)
-    const renderedItemElement = (result.querySelector('.item-popup') ||
-      result.querySelector('.itemRendered')) as HTMLElement;
-    const pricingElement = result.querySelector('.details .price') as HTMLElement;
+    const detailsElement = result.querySelector('.middle');
+    const renderedItemElement = this.findRenderedItemElement(result);
+    const pricingElement = result.querySelector('.details .price');
 
     if (!detailsElement || !renderedItemElement || !pricingElement) return null;
 
     return {
       id,
-      detailsElement: detailsElement.cloneNode(true) as HTMLElement,
+      detailsElement: this.cloneDetailsIfSeparate(detailsElement, renderedItemElement),
       renderedItemElement: renderedItemElement.cloneNode(true) as HTMLElement,
       pricingElement: pricingElement.cloneNode(true) as HTMLElement,
       pinnedAt: new Date().toISOString(),
     };
+  }
+
+  private findRenderedItemElement(result: HTMLElement): Element | null {
+    // pathofexile.com migrated its results to Vue: the rendered item now lives in
+    // `.item-popup`, while the legacy markup used `.itemRendered`
+    return result.querySelector('.item-popup') || result.querySelector('.itemRendered');
+  }
+
+  private cloneDetailsIfSeparate(detailsElement: Element, renderedItemElement: Element): HTMLElement | null {
+    // The current trade site nests the rendered item inside the details container,
+    // so cloning both would render the same item twice
+    if (detailsElement.contains(renderedItemElement)) return null;
+
+    return detailsElement.cloneNode(true) as HTMLElement;
   }
 
   private updatePinnedCSS() {

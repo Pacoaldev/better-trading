@@ -37,7 +37,8 @@ export interface ItemResultsEnhancerService {
 export interface ItemResultsPinnedItem {
   id: string;
   pinnedAt: string;
-  detailsElement: HTMLElement;
+  // Null on the current trade site, whose details container is the rendered item itself
+  detailsElement: HTMLElement | null;
   renderedItemElement: HTMLElement;
   pricingElement: HTMLElement;
 }

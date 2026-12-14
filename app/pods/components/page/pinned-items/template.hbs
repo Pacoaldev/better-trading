@@ -7,7 +7,9 @@
   {{#if this.sortedPinnedItems}}
     {{#each this.sortedPinnedItems as |pinnedItem|}}
       <div local-class="item-wrapper">
-        {{pinnedItem.detailsElement}}
+        {{#if pinnedItem.detailsElement}}
+          {{pinnedItem.detailsElement}}
+        {{/if}}
 
         <div local-class="rendered-item-wrapper">
           {{pinnedItem.renderedItemElement}}
