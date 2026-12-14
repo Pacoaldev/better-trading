@@ -9,6 +9,7 @@ import UniqueItem from 'better-trading/tests/html-samples/search-panel/belly-of-
 import RareJewel from 'better-trading/tests/html-samples/search-panel/rare-jewel';
 import VueTrade2Named from 'better-trading/tests/html-samples/search-panel/vue-trade2-named';
 import VueTrade2RareJewel from 'better-trading/tests/html-samples/search-panel/vue-trade2-rare-jewel';
+import VueTrade2OpenMultiselect from 'better-trading/tests/html-samples/search-panel/vue-trade2-open-multiselect';
 
 // Types
 import SearchPanel from 'better-trading/services/search-panel';
@@ -62,6 +63,14 @@ describe('Unit | Services | Search panel', () => {
       sampleContainer.insertAdjacentHTML('afterbegin', VueTrade2RareJewel);
 
       expect(service.recommendTitle()).to.equal('Jewel (Rare)');
+    });
+
+    // While the dropdown stays open, vue-multiselect hides the selected label and mirrors it
+    // on the input placeholder instead
+    it('should fallback on the item type/rarity while the Vue multiselect dropdown is open', () => {
+      sampleContainer.insertAdjacentHTML('afterbegin', VueTrade2OpenMultiselect);
+
+      expect(service.recommendTitle()).to.equal('Dagger (Rare)');
     });
   });
 });

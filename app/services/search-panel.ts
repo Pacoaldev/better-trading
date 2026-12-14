@@ -65,10 +65,15 @@ export default class SearchPanel extends Service {
   // The Vue trade panel keeps the multiselect input empty and renders the
   // selected option as a label instead
   _selectedLabel(input: HTMLInputElement): string | null {
-    const label = input.closest('.multiselect')?.querySelector('.multiselect__single');
-    if (!label) return null;
-
-    return label.textContent;
+    const multiselect = input.closest('.multiselect');
+    if (!multiselect) return null;
+    const label = multiselect.querySelector('.multiselect__single');
+    if (label) return label.textContent;
+    // While the dropdown stays open, vue-multiselect hides the label and keeps
+    // the selected option flagged inside the option list instead
+    const selectedOption = multiselect.querySelector('.multiselect__option--selected');
+    if (selectedOption) return selectedOption.textContent;
+    return null;
   }
 
   _normalizeValue(rawValue: string | null, nullValue?: string): string | null {
