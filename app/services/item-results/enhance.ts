@@ -11,6 +11,7 @@ import {Task} from 'better-trading/types/ember-concurrency';
 // Utilities
 import {asyncLoop} from 'better-trading/utilities/async-loop';
 import {injectModFilteringScript} from 'better-trading/utilities/inject-mod-filtering';
+import {getTradeAppRoot} from 'better-trading/utilities/trade-app-root';
 
 export default class ItemResultsEnhance extends Service {
   @service('item-results')
@@ -38,7 +39,7 @@ export default class ItemResultsEnhance extends Service {
   }
 
   async initialize() {
-    const tradeAppElement = window.document.getElementById('trade');
+    const tradeAppElement = getTradeAppRoot();
     if (!tradeAppElement || !tradeAppElement.parentElement) return;
 
     injectModFilteringScript();

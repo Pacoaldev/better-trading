@@ -251,8 +251,16 @@ if (typeof module !== 'undefined' && typeof module.exports !== 'undefined') {
     '.item-mod--explicit, .item-mod--implicit, .item-mod--pseudo, .item-mod--fractured, .item-mod--desecrated, .item-mod--rune, .item-mod--enchant, .item-mod--crafted, .item-mod--mutated, ' +
     '.explicitMod, .implicitMod, .pseudoMod, .fracturedMod, .desecratedMod, .runeMod, .enchantMod';
 
+  var POE2_HOSTNAME_PATTERN = /(^|\.)pathofexile2\.com$/;
+  // The legacy trade sites mount the app inside `#trade`; pathofexile2.com/trade renders into `#app`.
+  function getTradeAppRoot() {
+    var tradeElement = document.querySelector('#trade');
+    if (tradeElement) return tradeElement;
+    if (!POE2_HOSTNAME_PATTERN.test(window.location.hostname)) return null;
+    return document.querySelector('#app');
+  }
   function boot() {
-    if (!window.app || !document.querySelector('#trade')) {
+    if (!window.app || !getTradeAppRoot()) {
       bootAttempts += 1;
       if (bootAttempts < MAX_BOOT_ATTEMPTS) {
         window.setTimeout(boot, 500);

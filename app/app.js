@@ -1,5 +1,6 @@
 import Application from '@ember/application';
 import Resolver from './resolver';
+import {getTradeAppRoot} from './utilities/trade-app-root';
 import loadInitializers from 'ember-load-initializers';
 import config from './config/environment';
 
@@ -14,7 +15,7 @@ if (!extensionContainer) {
 }
 
 // Check if the trading app is present (ie. not in maintenance)
-if (document.querySelector('#trade') && document.querySelector('#app')) {
+if (getTradeAppRoot() && document.querySelector('#app')) {
   document.body.classList.add('bt-body');
 
   const isCollapsed = Boolean(window.localStorage.getItem('bt-side-panel-collapsed'));

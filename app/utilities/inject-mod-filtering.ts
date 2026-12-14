@@ -1,6 +1,7 @@
 import window from 'ember-window-mock';
 
 import {extensionApi, isExtensionContextValid} from 'better-trading/utilities/extension-api';
+import {getTradeAppRoot} from 'better-trading/utilities/trade-app-root';
 
 const SEARCH_PATH_PATTERN = /\/search\//;
 const RETRY_DELAYS_MS = [0, 1500, 4000, 8000, 15000];
@@ -17,7 +18,7 @@ function requestMainWorldInjection(): void {
 
 export function injectModFilteringScript(): void {
   if (!SEARCH_PATH_PATTERN.test(window.location.pathname)) return;
-  if (!window.document.querySelector('#trade')) return;
+  if (!getTradeAppRoot()) return;
 
   requestMainWorldInjection();
 }
