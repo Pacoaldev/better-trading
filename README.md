@@ -20,16 +20,18 @@ There is no Firefox version of this fork.
 - Bookmarks manager
 - Equivalent pricing calculator (powered by [poe.ninja](https://poe.ninja/))
 - Searched mods highlighting
+- One-click mod filtering straight from the search results
+- Pinned items panel
+- Path of Exile 2 support, including `pathofexile2.com/trade` and ascendancy icons
 - ... more to come !
 
 ## Contributing
 
-1. Make sure Node.js (v10.15.x) and NPM (v6.4.x) are installed;
-2. Install the dependencies with `make dependencies`;
-3. Build the project with `make dev`;
-4. Install the local extension located at `./dist/dev`.
+1. Install the dependencies with `make dependencies`;
+2. Build the project with `make dev`;
+3. Install the local extension located at `./dist/dev`.
 
-The command `make package` can be used to generated the store-ready zip files (chrome and firefox).
+The command `make package` can be used to generate the store-ready zip file. This fork only ships a Chrome build.
 
 Don't forget to run `make help` to know more about the other commands.
 
